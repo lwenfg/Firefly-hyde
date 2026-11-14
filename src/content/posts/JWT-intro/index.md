@@ -5,7 +5,7 @@ pinned: false
 image: "api"
 slug: /jwt-introduction
 tags: ["HTTP","JWT"]
-category: 后端
+category: 身份认证
 draft: false
 lang: ""
 description: "介绍 JWT 的基本结构、签名方式、登录工作流程，以及它与传统 Session 在认证机制上的差异。"

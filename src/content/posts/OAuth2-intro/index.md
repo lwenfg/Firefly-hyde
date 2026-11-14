@@ -5,7 +5,7 @@ pinned: false
 image: "api"
 slug: /oauth2-intro
 tags: ["HTTP","OAuth2"]
-category: 后端
+category: 身份认证
 draft: false
 lang: ""
 description: "介绍 OAuth 2.0 的核心角色与授权码流程，并说明 PKCE 如何保护授权码换取令牌的过程。"
