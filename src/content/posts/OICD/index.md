@@ -1,6 +1,6 @@
 ---
 title: OIDC 学习记录：授权认证流程详解
-published: 2026-10-18
+published: 2026-11-14
 pinned: false
 image: "api"
 slug: /oidc-intro
