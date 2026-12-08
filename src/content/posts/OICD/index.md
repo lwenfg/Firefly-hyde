@@ -1,142 +1,250 @@
 ---
-title: OIDC 学习记录：授权认证流程详解
+title: OIDC 学习记录：身份认证与 ID Token 详解
 published: 2026-11-14
+updated: 2026-12-08
 pinned: false
 image: "api"
 slug: /oidc-intro
-tags: ["HTTP", "OAuth2", "OIDC"]
+tags: ["HTTP", "OAuth2", "OIDC", "JWT"]
 category: 身份认证
 draft: false
 lang: ""
-description: "从 OAuth 2.0 的授权边界出发，梳理 OIDC 的核心角色、授权码流程和 ID Token 的身份认证作用。"
+description: "承接 OAuth 2.0 授权流程，梳理 OIDC 的核心角色、协议扩展点，以及 ID Token 的结构、校验方法与业务落地实践。"
 descriptionSource: manual
 ---
 
+在上一篇 [OAuth 2.0 学习记录：授权流程与 PKCE 详解](/posts/oauth2-intro/) 中，我们明确了一个重要边界：**OAuth 2.0 本质上是一套授权（Authorization）协议，而不是身份认证（Authentication）协议**。它解决的是“第三方应用能否代表用户访问某项资源”，但协议本身并没有标准地回答“当前登录的用户究竟是谁”。
 
-在当今的互联网世界中，单点登录（SSO）和第三方登录已经无处不在。支撑这些便捷体验的核心技术幕后功臣之一，就是 **OIDC（OpenID Connect）**。OIDC 是一套构建在 OAuth 2.0 协议之上的现代身份认证（Authentication）标准协议。它的核心作用是让应用客户端能够安全、标准化地验证最终用户的身份，并获取用户的基本档案信息，从而彻底解耦“用户认证”与“业务应用”，让开发者无需自建复杂的账号密码体系即可轻松接入统一的登录能力。
+而在实际业务中，**单点登录（SSO）**和**第三方登录（Social Login）**恰恰需要一套标准化的身份认证方案：
 
-* **单点登录（SSO，Single Sign-On）：** 指在多个相互信任的应用系统中，用户只需要登录一次，就可以访问所有互信的应用，无需在每个系统中重复输入账号密码，例如登录了公司统一门户后，可以直接无缝打开企业邮箱、OA系统等。
+- **单点登录（SSO，Single Sign-On）**：在多个相互信任的应用系统中，用户只需登录一次，就能无缝访问全部互信应用（例如登录公司统一门户后，直接打开企业邮箱、OA 系统等，无需重复输入密码）。
+- **第三方登录（Social Login）**：用户无需在当前网站重新注册账号，直接借用 Google、GitHub 等已有平台的账号完成身份验证并登录。
 
-* **第三方登录（Social Login）：** 指用户无需在当前网站重新注册账号，而是直接借用已有的第三方平台账号（如Google、GitHub 等）进行身份验证并登录当前应用。
-
-本文将详细拆解 OIDC 的前世今生、核心角色、工作流程以及关键安全凭证。
+**OIDC（OpenID Connect）** 正是构建在 OAuth 2.0 之上的现代身份认证标准协议。它直接复用了 OAuth 2.0 的基础授权框架，并在此之上引入了标准身份凭证 **`ID Token`** 与用户信息接口，让应用客户端能够安全、标准化地确认最终用户身份，彻底解耦“用户认证”与“业务应用”。
 
 ## 1. 为什么需要 OIDC
 
-在微服务架构、移动应用和分布式系统盛行的今天，传统的身份验证方式具有很大的局限性。如基于 `Cookie-Session` 的身份认证方式，用户在浏览器输入账号密码，服务端校验通过后，在其数据库中创建一条 **Session**（会话）记录来保存用户状态，并生成一个唯一的 `Session ID`.服务端通过`Set-Cookie`将这个 `Session ID` 写入用户浏览器的 `Cookie` 中。后续用户的每次请求，浏览器都会自动在请求头中携带该 `Cookie`。服务端根据里面的 `Session ID` 查找对应的 `Session` 记录，从而认出“这是刚才登录过的那位用户”。但是这样会带来一些问题：
+在微服务、前后端分离与多端应用普及的今天，传统的 `Cookie-Session` 认证模式在统一身份体系下存在明显局限：
 
-* **跨域与跨端困难：** Cookie 依赖浏览器的同源策略，且移动端天然不支持浏览器标准的 Cookie 机制，前后端分离和跨端项目很难直接复用。
+- **跨域与跨端受限**：Cookie 强依赖浏览器的同源策略，移动 App、桌面端与多域名架构难以直接复用。
+- **扩展成本高**：服务端需要维护海量会话状态，集群或微服务部署下必须依赖 Redis 等集中式存储来共享 Session。
+- **多系统割裂**：企业内部若有十几个独立系统，各自维护账号与登录态会导致用户反复登录，权限治理也极其困难。
 
-* **扩展成本高：** 服务端需要存储和维护海量用户的 Session 状态。在微服务或集群部署下，必须引入 Redis 等集中式存储来共享 Session，增加了架构复杂度。
+为了统一解决跨系统访问问题，行业先推出了 **OAuth 2.0**。但在将它用于“登录”之前，必须分清两个核心概念：
 
-* **系统割裂：** 如果企业内部有十几个系统，用户需要重复登录十几次，体验极差。
+- **认证（Authentication，简称 AuthN）**：解决 **“你是谁（Who are you）”** 的问题，通过密码、验证码、生物特征或受信任的身份凭证核实用户身份（好比进公司大楼前刷工牌，证明你是合法员工）。
+- **授权（Authorization，简称 AuthZ）**：解决 **“你能干什么（What are you allowed to do）”** 的问题，决定用户或第三方应用拥有哪些资源的访问权限（好比工牌能刷开普通办公区，但无权进入核心机房）。
 
-为了解决授权问题，行业推出了 **OAuth 2.0**。然而，**OAuth 2.0 是一个授权（Authorization）协议，而不是认证（Authentication）协议**。我们需要先理清这两个极易混淆的核心概念：
-
-* **认证（Authentication，简称 AuthN）：** 解决的是 **“你是谁（Who are you）”** 的问题。它的作用是通过密码、短信验证码、指纹或第三方凭证等方式，核实并确认用户的真实身份（好比进入公司大楼前刷员工工牌，证明你是公司的合法员工）。
-* **授权（Authorization，简称 AuthZ）：** 解决的是 **“你能干什么（What are you allowed to do）”** 的问题。它的作用是在确认身份的前提下，决定该用户或第三方应用拥有哪些资源的访问与操作权限（好比你的工牌刷开了大门，但只能进入普通办公区，而无权进入核心机房）。
-
-弄清楚了这两者的区别，我们就能明白 OAuth 2.0 的边界所在，它负责的只是授权，但没有实现认证。为了弥补 OAuth 2.0 在身份认证上的空白，**OIDC（OpenID Connect）** 应运而生。它在 OAuth 2.0 的基础之上，增加了用户的身份认证流程，添加了一个ID Token作为认证，这个ID Token其实就是JWT。
+OAuth 2.0 负责的是授权，并未标准化身份认证流程。为了补齐这块拼图，**OIDC** 在 OAuth 2.0 的基础上增加了标准身份认证层，核心产物就是采用 JWT 格式签名的 **`ID Token`**：
 
 $$
-\text{OIDC} = \text{OAuth 2.0 (授权框架)} + \text{ID Token (身份认证层)}
+\text{OIDC} = \text{OAuth 2.0（授权框架）} + \text{ID Token（身份认证层）}
 $$
 
-有关于OAuth 2.0和JWT的介绍，可以看看我之前的两篇文章。
+> [!NOTE]
+> **前置知识衔接**
+>
+> 关于底层的 OAuth 2.0 标准授权码流程（含 `client_id` / `client_secret`、前后端通道隔离、PKCE 与 `refresh_token` 机制）以及 JWT 的基础编码与签名原理，可参考前置文章 [OAuth 2.0 学习记录：授权流程与 PKCE 详解](/posts/oauth2-intro/) 和 [JWT 学习记录：一种无状态认证机制](/posts/jwt-introduction/)。本文不再重复基础授权码步骤，而是聚焦 **OIDC 在 OAuth 2.0 之上的增量扩展**，重点拆解 **`ID Token` 的结构、校验与业务运用**。
 
-## 2. OIDC 中三个核心角色
+## 2. OIDC 的核心角色（与 OAuth 2.0 对照）
 
-在 OIDC 协议中，主要涉及以下三个核心角色：
+OIDC 定义了三个核心角色，它们与 OAuth 2.0 中的角色一一对应：
 
-1. **End-User（最终用户）：**
+| OIDC 角色                           | 对应 OAuth 2.0 角色                   | 核心职责                                                             |
+| ----------------------------------- | ------------------------------------- | -------------------------------------------------------------------- |
+| **最终用户（End-User）**            | 资源所有者（Resource Owner）          | 发起登录、需要被核实身份的最终用户                                   |
+| **依赖方（RP，Relying Party）**     | 客户端（Client）                      | 需要验证用户身份的业务应用，依赖 OP 确认当前用户身份                 |
+| **身份提供商（OP，OpenID Provider）** | 授权服务器（Authorization Server）等 | 负责核实最终用户身份，向 RP 签发 `ID Token` 并提供标准用户信息接口   |
 
-   * 正在请求认证并希望访问目标应用资源的用户
+其中，OP 除了承担授权服务器的令牌签发职责外，通常还会暴露标准的 `/userinfo` 端点（扮演资源服务器角色），用于在需要时向 RP 返回更详细的用户档案。
 
-2. **Relying Party (RP，依赖方 / 客户端)：**
+## 3. OIDC 在 OAuth 2.0 之上的核心增量
 
-   * 需要对用户进行身份验证的应用或网站。它依赖 OIDC 身份提供商来确认用户的身份。
+OIDC 最常用、最安全的依然是 OAuth 2.0 的**授权码模式（Authorization Code Flow）**——同样遵循“前端通道换 `code`、后端通道换令牌”的隔离原则。
 
-3. **OpenID Provider (OP，身份提供商)：**
+在复用 OAuth 2.0 授权码流程的基础上，OIDC 主要增加了 **4 处核心扩展**：
 
-   * 负责对最终用户进行认证，并向 RP 发放身份凭证。OP 持有用户的账号密码和核心身份数据。
+1. **授权请求增量（`/authorize`）**
+   - **`scope` 必须包含 `openid`**：这是 OIDC 的标志性参数，用来告知 OP 这是一次身份认证请求而非纯 OAuth 授权。通常还会按需附带标准 scope，如 `profile`（昵称、头像等基础资料）、`email`（邮箱）、`phone`（手机号）等。
+   - **`nonce`（防重放随机值）**：RP 生成并与当前用户会话绑定的随机字符串。OP 会在签发 `ID Token` 时将其原样写入 Payload 中，用于防止**重放攻击**（与防御 CSRF 的 `state` 各司其职）。
 
-## 3. OIDC 工作流程
+   ```http
+   GET /authorize?
+     response_type=code
+     &client_id=s6BhdRkqt3
+     &redirect_uri=https%3A%2F%2Frp.example.com%2Fcallback
+     &scope=openid%20profile%20email
+     &state=xyz
+     &nonce=n-0S6_WzA2Mj
+   HTTP/1.1
+   Host: op.example.com
+   ```
 
-OIDC 提供了多种工作流（Flow），其中最常用、最安全的是**授权码模式（Authorization Code Flow）**，特别适合拥有后端服务器的 Web 应用。它的核心设计思想是“前后端通道分离”：敏感的令牌交换完全在后端服务器之间私密完成，避免暴露在浏览器地址栏或前端代码中。
+2. **令牌响应增量（`/token`）**
+   - 当 RP 用 `code` 向 `/token` 端点换取令牌时，OP 除了返回 `access_token`（以及可选的 `refresh_token`），还会**额外返回一个 `id_token`**：
 
-其标准交互流程如下：
+   ```json
+   {
+     "access_token": "ACCESS_TOKEN",
+     "token_type": "Bearer",
+     "expires_in": 3600,
+     "refresh_token": "REFRESH_TOKEN",
+     "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjFiOTRjLi4uIn0.eyJpc3MiOiJodHRwczovL29wLmV4YW1wbGUuY29tIi..."
+   }
+   ```
 
-### 阶段一：发起认证请求
+3. **标准发现文档与公钥端点（Discovery & JWKS）**
+   - OP 通过固定路径 `/.well-known/openid-configuration` 暴露元信息（包括 `/authorize`、`/token`、`/userinfo` 地址及支持的签名算法），同时通过 **`jwks_uri`** 公开用于签发 `ID Token` 的非对称公钥集合（JWKS），便于 RP 自动接入并在本地完成验签。
 
-1. 用户在客户端（RP）点击统一身份认证登录。
-2. 客户端RP 构造一个指向身份提供商 OP 授权端点（`/authorize`）的重定向 URL，引导用户浏览器跳转过去。请求中包含几个比较关键的参数：
-   * `response_type=code`：明确告诉 OP，本次走的是**授权码模式**。
-   * `client_id`：RP 在 OP 提前注册的应用唯一标识，让 OP 知道“是谁在请求认证”。
-   * `redirect_uri`：登录成功后 OP 应该把用户跳回哪个回调地址。
-   * `scope=openid`：**OIDC 的标志性参数** ，必须包含 `openid`，告诉 OP 这是一次 OIDC 身份认证请求。
-   * `state`：RP 生成的一串随机防伪字符串，用于防范 **CSRF（跨站请求伪造）** 攻击。
+4. **标准 `UserInfo` 端点（`/userinfo`）**
+   - 在纯 OAuth 2.0 时代，各平台获取用户资料的 API 路径和字段格式各不相同；OIDC 将其统一为标准的 `/userinfo` 端点，RP 携带 `access_token` 即可拉取标准化的用户档案 JSON。
 
-### 阶段二：用户认证与授权确认
-
-3. 浏览器跳转到 OP 的统一登录页。此时，如果用户之前已经在同一个浏览器登录过 OP，OP 会直接识别出其全局登录态，**跳过输入密码步骤实现静默单点登录（SSO）**；如果还没有登录过，OP 会要求用户输入账号密码进行登录。
-4. 身份核实后，如果是首次授权该应用，OP 会弹出授权确认页，询问用户是否同意将 `profile` 和 `email` 共享给该 RP。
-
-### 阶段三：颁发一次性授权码
-
-5. 用户确认后，OP 生成一个**有效期极短且只能使用一次**的随机字符串——**授权码（Authorization Code）**。
-6. OP 通过浏览器 302 重定向，将用户跳回 RP 指定的 `redirect_uri`，并在 URL 查询参数中附上授权码`code` 和原封不动的 `state`
-7. RP 收到回调请求后，首先比对 URL 中的 `state` 是否与之前发出的一致，不一致则直接拒绝请求以防御 CSRF 攻击。
-
-### 阶段四：后端通道换取令牌
-
-8. 拿到 `code` 后，RP 的**后端服务器**在后台直接向 OP 的令牌端点（`/token`）发起一个 `POST` 请求。请求中除了包含刚才拿到的 `code` 和 `redirect_uri` 外，还会带上 RP 自己的应用密钥 **`client_secret`**。
-9. OP 校验 `client_id`、`client_secret` 以及 `code` 的合法性。全部验证通过后，OP 正式签发并返回响应，响应包含以下核心凭证：
-   * **`ID Token`**：证明用户身份的 JWT 凭证。
-   * **`Access Token`**：用于后续调用接口获取资源的访问令牌。
-   * **`Refresh Token`**：用于在令牌过期后静默续期的刷新令牌。
+下面这张简图省略了 OAuth 2.0 基础交互细节，重点标出 OIDC 新增的认证闭环：
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as 最终用户 (End-User)
-    participant RP as 业务应用 (Relying Party)
-    participant OP as 身份提供商 (OpenID Provider)
+    participant RP as 依赖方 / 客户端 (RP)
+    participant OP as 身份提供商 (OP)
 
-    User->>RP: 1. 访问受保护页面 / 点击“统一登录”
-    RP-->>User: 2. 302 重定向至 OP 授权端点<br/>(携带 client_id, redirect_uri, scope=openid, state)
-    User->>OP: 3. 浏览器跳转至 OP 登录页面
-    OP->>User: 4. 展示登录框及信息授权确认页
-    User->>OP: 5. 输入账号密码并确认授权
-    OP-->>User: 6. 302 重定向回 RP 回调地址<br/>(携带一次性授权码 code 与 state)
-    User->>RP: 7. 浏览器携带 code 访问 RP 回调接口
-    
-    Note over RP,OP: 以下步骤在后端通道 (Back-Channel) 秘密进行
-    RP->>OP: 8. 后端携带 code + client_secret 请求 Token 端点
-    OP-->>RP: 9. 校验通过，返回 ID Token + Access Token
-    
-    RP->>RP: 10. 本地校验 ID Token 签名与声明 (iss, aud, exp)
-    opt 需要获取更详细的用户资料
-        RP->>OP: 11. 携带 Access Token 请求 UserInfo 端点
-        OP-->>RP: 12. 返回用户详细档案 JSON (昵称、头像、邮箱等)
+    User->>RP: 点击统一登录
+    RP-->>User: 重定向至 OP /authorize<br/>携带 scope=openid profile email 与 nonce
+    User->>OP: 完成登录认证并同意授权（若已有 OP 全局会话则免密跳过）
+    OP-->>RP: 通过浏览器回调返回一次性授权码 code 与 state
+
+    Note over RP,OP: 以下令牌交换与验签在后端通道完成
+    RP->>OP: 携带 code（及 client_secret / PKCE）请求 /token
+    OP-->>RP: 返回 id_token + access_token（及可选 refresh_token）
+    RP->>OP: 按需拉取 /.well-known/openid-configuration 与 JWKS 公钥
+    RP->>RP: 本地验签 id_token 并校验 iss、aud、exp、nonce
+
+    opt 需要更详细或实时的用户档案
+        RP->>OP: 携带 access_token 请求 /userinfo 端点
+        OP-->>RP: 返回标准用户信息 JSON
     end
-    RP-->>User: 13. 建立本地登录会话 (Session/Cookie)，完成登录！
+
+    RP-->>User: 基于 (iss, sub) 关联本地账号并建立本地登录会话
 ```
 
-## 4. OIDC 的核心安全凭证：ID Token
+## 4. OIDC 的核心凭证：ID Token 详解
 
-在 OIDC 中，最核心的产物就是 ID Token，其用于身份认证。它本质上是一个遵循 JWT（JSON Web Token） 规范的自包含安全令牌，由身份提供商（OP）在核实用户身份后签发，专门用于向依赖方（RP）证明“当前登录的用户究竟是谁”，以及该认证事件发生的时间与上下文。
+在 OIDC 引入的所有扩展中，**`ID Token`** 是最核心的产物。它是一个遵循 JWT 格式、经 OP 数字签名（JWS，必要时可叠加 JWE 加密）的自包含身份断言令牌，专门用来向 RP 证明：**“刚刚完成认证的用户究竟是谁、由谁完成认证，以及这次认证发生在什么时候”**。
+
+### 4.1 `ID Token` 的结构与核心 Claims
+
+将 `ID Token` 解码后，可以看到标准的 Header 与 Payload 结构：
+
+**Header：**
+
+```json
+{
+  "alg": "RS256",
+  "typ": "JWT",
+  "kid": "2026-key-01"
+}
+```
+
+**Payload：**
+
+```json
+{
+  "iss": "https://op.example.com",
+  "sub": "248289761001",
+  "aud": "s6BhdRkqt3",
+  "exp": 1796719200,
+  "iat": 1796715600,
+  "auth_time": 1796715590,
+  "nonce": "n-0S6_WzA2Mj",
+  "name": "Jane Doe",
+  "email": "janedoe@example.com",
+  "email_verified": true
+}
+```
+
+其中，OIDC 规范定义的核心声明（Claims）及其作用如下：
+
+| 字段             | 位置    | 是否必选 | 含义与作用                                                                            |
+| ---------------- | ------- | -------- | ------------------------------------------------------------------------------------- |
+| `kid`            | Header  | 推荐     | 密钥标识（Key ID），告诉 RP 应使用 OP 的 JWKS 公钥列表中的哪一把公钥进行验签          |
+| `iss`            | Payload | 必选     | 签发者（Issuer），OP 的唯一 HTTPS URL 标识                                            |
+| `sub`            | Payload | 必选     | 主题（Subject），用户在该 OP 下的**全局唯一且不可变**的标识符                         |
+| `aud`            | Payload | 必选     | 受众（Audience），表明该 `ID Token` 是签发给哪个客户端的，必须包含当前 RP 的 `client_id` |
+| `exp`            | Payload | 必选     | 过期时间（Unix 时间戳，秒），超过该时间后 RP 必须拒绝接受                             |
+| `iat`            | Payload | 必选     | 签发时间（Unix 时间戳，秒）                                                           |
+| `auth_time`      | Payload | 可选     | 用户实际完成交互式身份验证的时间戳，适合敏感操作判断是否需要强制重新登录              |
+| `nonce`          | Payload | 条件必选 | 若发起授权请求时携带了 `nonce`，OP 必须原样回填，用于防范重放攻击                     |
+| `name` / `email` | Payload | 可选     | 根据请求的 `profile` / `email` 等 scope 附带的标准用户档案字段                        |
+
+### 4.2 RP 如何校验 `ID Token`？
+
+RP 拿到 `ID Token` 后，**绝不能只做 Base64 解码就直接信任里面的用户信息**。为了确保身份断言确实出自受信任的 OP 且没有被篡改或冒用，RP 必须完成两步校验：
+
+1. **拉取公钥完成密码学验签**
+   - RP 通过 OP 的 `/.well-known/openid-configuration` 发现文档获取 `jwks_uri`，下载并缓存 OP 的公钥集合（JWKS）。
+   - 根据 `ID Token` Header 中的 `kid` 匹配对应公钥，使用指定的非对称算法（如 `RS256`、`ES256`）校验签名。如果验签失败，说明令牌可能被伪造或篡改，直接拒绝。
+2. **逐项校验核心 Claims**
+   - **`iss` 校验**：必须与 RP 预先配置的受信任 OP 地址严格一致。
+   - **`aud` 校验**：必须包含当前 RP 自身的 `client_id`（若 `aud` 为多个值的数组，还需校验 `azp` 授权方字段），防止其他应用的 `ID Token` 被拿来跨站冒用。
+   - **`exp` 校验**：当前时间必须早于 `exp`，拒绝已过期的令牌。
+   - **`nonce` 校验**：若发起认证请求时携带了 `nonce`，必须与当前用户会话中保存的值完全一致。
+
+> [!TIP]
+> 在标准授权码模式下，`ID Token` 是由 RP 后端直接通过 HTTPS 后端通道从 OP 的 `/token` 端点获取的，TLS 已在传输层保证了来源真实性；但按照工程最佳实践，仍应统一通过标准 OIDC SDK 执行完整的公钥验签与 Claims 校验，尤其是在前端或混合模式下更是不可或缺。
+
+### 4.3 `ID Token` 在业务系统中怎么运用？
+
+验签通过之后，`ID Token` 在实际业务中主要围绕以下两个场景发挥作用：
+
+#### 1. 完成本地登录与账号关联
+
+拿到合法的 `ID Token` 并不意味着业务系统里自动有了登录态，RP 还需要完成“外部身份 → 本地会话”的落地闭环：
+
+1. **提取唯一身份标识**：取出 **`(iss, sub)` 二元组**作为该用户的外部唯一主键（同一用户在不同 OP 下的 `sub` 可能撞车，因此必须与 `iss` 组合使用）。
+2. **关联或创建本地账号**：在 RP 自己的用户数据库中按 `(iss, sub)` 查询。若已绑定过本地账号则直接命中；若为首次登录，则引导用户绑定已有账号，或利用 `name`、`email` 等信息自动创建本地用户（即 **JIT，Just-in-Time Provisioning**）。
+3. **建立本地登录会话**：由 RP 为该用户签发并维护自己的本地登录状态（例如设置本地 Session Cookie 或下发业务自身会话凭证），至此整个登录流程正式完成。
+
+#### 2. 支撑多系统单点登录（SSO）
+
+回到开头提到的单点登录场景，OIDC 实现 SSO 的核心逻辑其实非常直观：
+
+- 假设企业内部的应用 A 和应用 B 都是同一个 OP 下的依赖方（RP）。
+- 用户首次访问应用 A 并完成密码登录时，OP 不仅会为应用 A 签发一份受众为 `aud=A` 的 `ID Token`，还会在 OP 自己的域名下种下全局登录会话（SSO Session）。
+- 当用户随后打开应用 B 时，应用 B 将浏览器重定向到 OP 的 `/authorize` 端点；OP 检测到该浏览器已持有有效的全局会话，便**跳过密码输入步骤**，直接为应用 B 签发一份受众为 `aud=B` 的新 `ID Token`。
+- 应用 B 验签通过后建立自己的本地会话，从而实现“一次认证，多应用通行”。
+
+> [!WARNING]
+> **`ID Token` 落地时的三个常见误区**
+>
+> - **不要把 `ID Token` 当作 `Access Token` 去调用后端资源 API**：`ID Token` 的受众（`aud`）是客户端 RP 自身，只用于证明“刚刚谁登录了”，不应透传给下游资源服务器；访问受保护的资源 API 必须使用 `access_token`。
+> - **不要把 `ID Token` 的有效期等同于本地登录态时长**：`ID Token` 本质是一次性认证回执，有效期通常较短（几分钟到几十分钟）；登录完成后，用户本地会话的保持、续期与退出应由 RP 自行管理。
+> - **不要把 `email` 或 `name` 当作用户唯一主键**：邮箱可能换绑甚至未经验证（使用时应检查 `email_verified`），关联本地账号必须以 **`(iss, sub)`** 为准。
+
+### 4.4 `ID Token`、`Access Token` 与 `UserInfo` 对比
+
+在实际接入 OIDC 时，很容易混淆 `ID Token`、`Access Token` 与 `/userinfo` 端点的职责。下表总结了三者的核心差异：
+
+| 维度     | `ID Token`                           | `Access Token`                       | `UserInfo` 端点（`/userinfo`）             |
+| -------- | ------------------------------------ | ------------------------------------ | ------------------------------------------ |
+| 核心定位 | **身份认证（AuthN）**                | **资源授权（AuthZ）**                | **补充用户档案查询**                       |
+| 面向受众 | **依赖方（RP / 客户端）**            | **资源服务器（Resource Server）**    | 由 RP 携带 `access_token` 向 OP 发起请求   |
+| 格式要求 | 规范强制为 **JWT**（经签名）         | 规范不限（JWT 或不透明随机字符串均可） | 标准 **JSON** 响应                         |
+| 主要用途 | 证明“当前登录的用户是谁”             | 证明“客户端被允许访问哪些受保护 API” | 按需拉取更丰富或实时的用户资料             |
+| 使用方式 | RP 本地验签并解析 Claims，建立本地会话 | 客户端透传给资源服务器校验，不应依赖解析 | 当 `ID Token` 仅含最小字段时，用于补全资料 |
+
+通常建议保持 `ID Token` 精简（只携带 `iss`、`sub`、`aud` 等核心身份字段，避免令牌体积过大或资料过期），当业务需要展示头像、部门、手机号等较重或容易变动的字段时，再由 RP 携带 `access_token` 调用 `/userinfo` 端点按需拉取。
 
 ## 5. 小结
 
-OIDC 作为构建在 OAuth 2.0 之上的身份认证协议，完美解决了现代分布式、跨平台应用中的身份认证难题。
+把前面三篇文章串联起来看，现代 Web 身份体系的分工其实非常清晰：
 
-* 它让应用开发者无需再自己实现繁琐的账号密码存储和加密逻辑。
+- **JWT** 提供了自包含、可密码学验签的标准令牌格式；
+- **OAuth 2.0** 搭建了前后端通道分离的安全授权框架（并通过 PKCE 与 Refresh Token 轮换补齐安全闭环）；
+- **OIDC** 在 OAuth 2.0 之上，通过标准化的 **`ID Token`**、发现文档（JWKS）和 **`UserInfo`** 端点补齐了身份认证层，让单点登录（SSO）和第三方登录有了统一、可落地的工程规范。
 
-* 它通过标准的 `ID Token` 和统一的流程，实现了“一次认证，多处登录”的便捷单点登录（SSO）体验。
-
-在实际企业级架构中，掌握 OIDC 是实现统一权限与身份治理的关键一步。希望通过这篇博客，能帮你清晰地建立起对 OIDC 的宏观认知与核心流程理解！
 ## 参考文献
 
 1. OpenID Foundation, [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
-2. IETF, [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
-3. IETF, [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
+2. OpenID Foundation, [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+3. IETF, [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519)
+4. IETF, [RFC 6749: The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749)
