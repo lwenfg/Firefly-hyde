@@ -90,9 +90,6 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 			// 哔哩哔哩追番
 			LinkPresets.Bilibili,
 
-			// 书签导航
-			LinkPresets.Booknav,
-
 			// Bangumi 已停用
 			// LinkPresets.Bangumi,
 
@@ -111,28 +108,8 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 		],
 	});
 
-	// 其他及其子菜单
-	links.push({
-		name: "其他",
-		url: "/other/",
-		icon: "material-symbols:more-horiz",
-		children: [
-			// 项目
-			LinkPresets.Projects,
-
-			// 时间线
-			LinkPresets.Timeline,
-
-			/*
-			{
-				name: "统计",
-				url: "https://umami.seasir.top/share/cp5SqrNUOxbulLZt/seasir.top",
-				external: true,
-				icon: "fa7-solid:chart-simple",
-			},
-			*/
-		],
-	});
+	// 时间线
+	links.push(LinkPresets.Timeline);
 
 	// GitHub
 	links.push({
@@ -230,12 +207,6 @@ export const LinkPresets: Record<string, NavBarLink> = {
 		icon: "material-symbols:photo-library",
 		pageKey: "gallery",
 	},
-	Booknav: {
-		name: "书签导航",
-		url: "/booknav/",
-		icon: "material-symbols:bookmarks",
-		pageKey: "booknav",
-	},
 	Bilibili: {
 		name: "哔哩哔哩",
 		url: "/bilibili/",
@@ -248,15 +219,11 @@ export const LinkPresets: Record<string, NavBarLink> = {
 		url: "/diary/",
 		icon: "material-symbols:book",
 	},
-	Projects: {
-		name: "项目",
-		url: "/projects/",
-		icon: "material-symbols:work",
-	},
 	Timeline: {
 		name: "时间线",
 		url: "/timeline/",
 		icon: "material-symbols:timeline",
+		pageKey: "timeline",
 	},
 	Music: {
 		name: "音乐",

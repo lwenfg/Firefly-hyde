@@ -40,22 +40,10 @@ const KEY_PAGES: KeyPage[] = [
 		pageKey: "dynamic",
 	},
 	{
-		labelKey: I18nKey.projects,
-		path: "/projects/",
-		descKey: I18nKey.projectsDescription,
-		pageKey: "projects",
-	},
-	{
 		labelKey: I18nKey.gallery,
 		path: "/gallery/",
 		descKey: I18nKey.galleryDescription,
 		pageKey: "gallery",
-	},
-	{
-		labelKey: I18nKey.booknav,
-		path: "/booknav/",
-		descKey: I18nKey.booknavDescription,
-		pageKey: "booknav",
 	},
 	{
 		labelKey: I18nKey.bilibili,

@@ -87,7 +87,6 @@ export type SiteConfig = {
 
 	// 页面开关配置
 	pages: {
-		booknav: boolean; // 书签导航页面开关
 		friends: boolean; // 友链页面开关
 		sponsor: boolean; // 打赏页面开关
 		guestbook: boolean; // 留言板页面开关
@@ -95,7 +94,6 @@ export type SiteConfig = {
 		vndb: boolean; // VNDB 页面开关
 		gallery: boolean; // 相册页面开关
 		diary: boolean;
-		projects: boolean;
 		timeline: boolean;
 		anime: boolean; // 追番页面开关
 		mal: boolean; // MyAnimeList 页面开关

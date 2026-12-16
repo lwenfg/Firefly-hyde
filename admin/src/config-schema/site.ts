@@ -248,12 +248,6 @@ export const siteSchema: ConfigDomainSchema = {
 					danger: "关闭页面后该路由返回 404，导航栏项消失",
 				},
 				{
-					key: "pages.projects",
-					label: "项目页",
-					control: "switch",
-					danger: "关闭页面后该路由返回 404，导航栏项消失",
-				},
-				{
 					key: "pages.timeline",
 					label: "时间线",
 					control: "switch",

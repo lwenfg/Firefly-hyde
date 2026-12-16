@@ -118,24 +118,6 @@ enum I18nKey {
 	bangumi = "bangumi",
 	moments = "moments",
 
-	// 书签导航
-	booknav = "booknav",
-	booknavDescription = "booknavDescription",
-	searchBooknav = "searchBooknav",
-	booknavEmpty = "booknavEmpty",
-
-	// 项目展示页
-	projects = "projects",
-	projectsDescription = "projectsDescription",
-	projectDetails = "projectDetails",
-	projectBack = "projectBack",
-	projectEmpty = "projectEmpty",
-	projectSearch = "projectSearch",
-	projectStatusPlanning = "projectStatusPlanning",
-	projectStatusDeveloping = "projectStatusDeveloping",
-	projectStatusPublished = "projectStatusPublished",
-	projectStatusArchived = "projectStatusArchived",
-
 	// 番组计划筛选和状态文本
 	bangumiTitle = "bangumiTitle",
 	bangumiSubtitle = "bangumiSubtitle",
@@ -520,32 +502,6 @@ enum I18nKey {
 	diaryDaysAgo = "diaryDaysAgo",
 	diaryNoResults = "diaryNoResults",
 	diaryTips = "diaryTips",
-
-	// 项目展示页面
-	projectsSubtitle = "projectsSubtitle",
-	projectsAll = "projectsAll",
-	projectsWeb = "projectsWeb",
-	projectsMobile = "projectsMobile",
-	projectsDesktop = "projectsDesktop",
-	projectsOther = "projectsOther",
-	projectTechStack = "projectTechStack",
-	projectLiveDemo = "projectLiveDemo",
-	projectSourceCode = "projectSourceCode",
-	projectDescription = "projectDescription",
-	projectStatus = "projectStatus",
-	projectStatusCompleted = "projectStatusCompleted",
-	projectStatusInProgress = "projectStatusInProgress",
-	projectStatusPlanned = "projectStatusPlanned",
-	projectsTotal = "projectsTotal",
-	projectsCompleted = "projectsCompleted",
-	projectsInProgress = "projectsInProgress",
-	projectsTechStack = "projectsTechStack",
-	projectsFeatured = "projectsFeatured",
-	projectsPlanned = "projectsPlanned",
-	projectsDemo = "projectsDemo",
-	projectsSource = "projectsSource",
-	projectsVisit = "projectsVisit",
-	projectsGitHub = "projectsGitHub",
 
 	// 时间线页面
 	timeline = "timeline",
