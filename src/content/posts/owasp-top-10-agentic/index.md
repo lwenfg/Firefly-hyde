@@ -1,5 +1,5 @@
 ---
-title: OWASP Top 10 for Agentic Applications（2026）深度解析：威胁模型、案例研究与纵深防御
+title: OWASP Top 10 for Agentic Applications（2026）深度解析
 published: 2026-09-28
 updated: 2026-12-08
 pinned: false
